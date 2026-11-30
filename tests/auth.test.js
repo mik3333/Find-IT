@@ -43,6 +43,10 @@ test("registration stores unique normalized emails and login checks the password
     (error) => error instanceof AuthError && error.statusCode === 409,
   );
   await assert.rejects(
+    registerUser(database, "not-an-email", "Goodpass2!"),
+    (error) => error instanceof AuthError && error.statusCode === 400,
+  );
+  await assert.rejects(
     authenticateUser(database, user.email, "Wrongpass1!"),
     (error) => error instanceof AuthError && error.statusCode === 401,
   );

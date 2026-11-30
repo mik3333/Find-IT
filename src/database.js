@@ -8,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { encryptEmail } from "./passwords.js";
+import { decryptEmail, encryptEmail } from "./passwords.js";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const databasePath = resolve(projectRoot, "data", "findit.sqlite");
@@ -42,6 +42,28 @@ function initializeDatabase(database) {
       password_salt TEXT NOT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+      avatar_mime TEXT,
+      avatar_data BLOB,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  const columns = database.prepare("PRAGMA table_info(users)").all().map((column) => column.name);
+  if (!columns.includes("avatar_mime")) database.exec("ALTER TABLE users ADD COLUMN avatar_mime TEXT");
+  if (!columns.includes("avatar_data")) database.exec("ALTER TABLE users ADD COLUMN avatar_data BLOB");
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS posts (
+      id INTEGER PRIMARY KEY,
+      author_id INTEGER NOT NULL REFERENCES users(id),
+      type TEXT NOT NULL CHECK (type IN ('lost', 'found')),
+      title TEXT NOT NULL,
+      location TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      image_mime TEXT NOT NULL,
+      image_data BLOB NOT NULL,
+      review_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (review_status IN ('pending', 'approved', 'hidden')),
+      item_status TEXT NOT NULL DEFAULT 'open'
+        CHECK (item_status IN ('open', 'resolved')),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `);
@@ -58,8 +80,26 @@ export function findUserByEmail(database, email) {
   const normalizedEmail = typeof email === "string" ? email : "";
   const encryptedEmail = /^[0-9a-f]+$/iu.test(normalizedEmail) ? normalizedEmail : encryptEmail(normalizedEmail);
   return database.prepare(
-    "SELECT id, email, password_salt, password_hash, role FROM users WHERE email = ? OR email = ?",
+    "SELECT id, email, password_salt, password_hash, role, avatar_mime FROM users WHERE email = ? OR email = ?",
   ).get(normalizedEmail, encryptedEmail);
+}
+
+export function findUserById(database, id) {
+  return database.prepare(
+    "SELECT id, email, role, avatar_mime FROM users WHERE id = ?",
+  ).get(id);
+}
+
+export function listUsers(database) {
+  return database.prepare(
+    "SELECT id, email, role, avatar_mime FROM users ORDER BY id",
+  ).all().map((user) => ({ ...user, email: decryptEmail(user.email) }));
+}
+
+export function promoteUser(database, id) {
+  return database.prepare(
+    "UPDATE users SET role = 'admin' WHERE id = ? AND role = 'user' RETURNING id, email, role",
+  ).get(id);
 }
 
 /**

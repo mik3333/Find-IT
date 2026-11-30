@@ -11,10 +11,28 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AuthError, authenticateUser, registerUser } from "./src/auth.js";
-import { findUserByEmail, insertUser, openDatabase } from "./src/database.js";
-import { hashPassword } from "./src/passwords.js";
+import {
+  findUserByEmail,
+  findUserById,
+  insertUser,
+  listUsers,
+  openDatabase,
+  promoteUser,
+} from "./src/database.js";
+import {
+  createPost,
+  deletePost,
+  getPostImage,
+  getProfilePhoto,
+  listPosts,
+  saveProfilePhoto,
+  updatePost,
+} from "./src/community.js";
+import { decryptEmail, hashPassword } from "./src/passwords.js";
 
 const port = Number(process.env.PORT || 3000);
+const maxImageBytes = 3 * 1024 * 1024;
+const maxJsonBytes = 4_300_000;
 const projectRoot = resolve(fileURLToPath(new URL(".", import.meta.url)));
 // Accounts stay in SQLite; short-lived sign-in sessions live in server memory.
 const database = openDatabase();
@@ -75,14 +93,14 @@ function sendJson(response, statusCode, body, headers = {}) {
  * @param {import("node:http").IncomingMessage} request - HTTP request object.
  * @returns {Promise<object>} Parsed JSON body.
  */
-function readJson(request) {
+function readJson(request, maxBytes = maxJsonBytes) {
   return new Promise((resolveBody, reject) => {
     let body = "";
     let tooLarge = false;
     request.setEncoding("utf8");
     request.on("data", (chunk) => {
       if (tooLarge) return;
-      if (Buffer.byteLength(body) + Buffer.byteLength(chunk) > 16_384) {
+      if (Buffer.byteLength(body) + Buffer.byteLength(chunk) > maxBytes) {
         tooLarge = true;
         reject(new AuthError("Request is too large.", 413));
         return;
@@ -133,7 +151,21 @@ function getSession(request) {
     sessions.delete(token);
     return null;
   }
-  return { token, ...session };
+  const account = findUserById(database, session.userId);
+  if (!account) {
+    sessions.delete(token);
+    return null;
+  }
+  return {
+    token,
+    user: {
+      id: account.id,
+      email: decryptEmail(account.email),
+      role: account.role,
+      avatar_url: account.avatar_mime ? `/api/users/${account.id}/avatar` : null,
+    },
+    expiresAt: session.expiresAt,
+  };
 }
 
 /**
@@ -150,10 +182,67 @@ function startSession(user) {
 
   const token = randomBytes(32).toString("hex");
   sessions.set(token, {
-    user: { id: user.id, email: user.email, role: user.role },
+    userId: user.id,
     expiresAt: now + sessionLifetime,
   });
   return token;
+}
+
+function requireSession(request) {
+  const session = getSession(request);
+  if (!session) throw new AuthError("Please log in to continue.", 401);
+  return session;
+}
+
+function requireAdmin(request) {
+  const session = requireSession(request);
+  if (session.user.role !== "admin") throw new AuthError("Admin access is required.", 403);
+  return session;
+}
+
+function parseImage(dataUrl) {
+  const match = typeof dataUrl === "string"
+    ? /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/u.exec(dataUrl)
+    : null;
+  if (!match) {
+    throw new AuthError("Choose a PNG, JPEG, or WebP image.", 400);
+  }
+  const data = Buffer.from(match[2], "base64");
+  if (!data.length || data.length > maxImageBytes || data.toString("base64") !== match[2]) {
+    throw new AuthError("Images must be smaller than 3 MB.", 413);
+  }
+  const validSignature = match[1] === "image/png"
+    ? data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    : match[1] === "image/jpeg"
+      ? data.length >= 3 && data[0] === 255 && data[1] === 216 && data[2] === 255
+      : data.length >= 12 &&
+        data.toString("ascii", 0, 4) === "RIFF" &&
+        data.toString("ascii", 8, 12) === "WEBP";
+  if (!validSignature) throw new AuthError("The image file does not match its format.", 400);
+  return { mime: match[1], data };
+}
+
+function validatePostFields(body) {
+  if (
+    !body ||
+    !["lost", "found"].includes(body.type) ||
+    typeof body.title !== "string" ||
+    !body.title.trim() ||
+    body.title.trim().length > 80 ||
+    typeof body.location !== "string" ||
+    !body.location.trim() ||
+    body.location.trim().length > 100 ||
+    typeof body.description !== "string" ||
+    body.description.length > 1000
+  ) {
+    throw new AuthError("Enter an item name and location, and check the description.", 400);
+  }
+  return {
+    type: body.type,
+    title: body.title.trim(),
+    location: body.location.trim(),
+    description: body.description.trim(),
+  };
 }
 
 /**
@@ -209,12 +298,130 @@ async function handleRequest(request, response) {
   }
 
   if (pathname === "/api/session" && request.method === "GET") {
-    const session = getSession(request);
-    if (!session) {
-      sendJson(response, 401, { error: "Please log in to continue." });
-      return;
+    sendJson(response, 200, { user: requireSession(request).user });
+    return;
+  }
+
+  if (pathname === "/api/posts" && request.method === "GET") {
+    const session = requireSession(request);
+    sendJson(response, 200, { posts: listPosts(database, session.user) });
+    return;
+  }
+
+  if (pathname === "/api/posts" && request.method === "POST") {
+    const session = requireSession(request);
+    const body = await readJson(request);
+    const fields = validatePostFields(body);
+    if (typeof body.description !== "string" || body.description.length > 1000) {
+      throw new AuthError("Keep the description under 1,000 characters.", 400);
     }
-    sendJson(response, 200, { user: session.user });
+    if (!body.image) throw new AuthError("Attach an image of the item.", 400);
+    const id = createPost(database, session.user.id, {
+      ...fields,
+      description: fields.description,
+      image: parseImage(body.image),
+      isAdmin: session.user.role === "admin",
+    });
+    sendJson(response, 201, { id });
+    return;
+  }
+
+  const postImageMatch = /^\/api\/posts\/(\d+)\/image$/u.exec(pathname);
+  if (postImageMatch && request.method === "GET") {
+    const session = requireSession(request);
+    const post = getPostImage(database, Number(postImageMatch[1]));
+    if (
+      !post ||
+      (session.user.role !== "admin" &&
+        post.review_status !== "approved" &&
+        post.author_id !== session.user.id)
+    ) {
+      throw new AuthError("Image not found.", 404);
+    }
+    response.writeHead(200, {
+      "Content-Type": post.image_mime,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(post.image_data);
+    return;
+  }
+
+  const postMatch = /^\/api\/posts\/(\d+)$/u.exec(pathname);
+  if (postMatch && request.method === "PATCH") {
+    requireAdmin(request);
+    const body = await readJson(request);
+    const fields = validatePostFields(body);
+    if (
+      !["pending", "approved", "hidden"].includes(body.reviewStatus) ||
+      !["open", "resolved"].includes(body.itemStatus) ||
+      typeof body.description !== "string" ||
+      body.description.length > 1000
+    ) {
+      throw new AuthError("Choose valid review and item statuses.", 400);
+    }
+    const image = body.image ? parseImage(body.image) : null;
+    if (!updatePost(database, Number(postMatch[1]), {
+      ...fields,
+      description: fields.description.trim(),
+      reviewStatus: body.reviewStatus,
+      itemStatus: body.itemStatus,
+      image,
+    })) {
+      throw new AuthError("Post not found.", 404);
+    }
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+
+  if (postMatch && request.method === "DELETE") {
+    requireAdmin(request);
+    if (!deletePost(database, Number(postMatch[1]))) throw new AuthError("Post not found.", 404);
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+
+  if (pathname === "/api/profile/photo" && request.method === "PUT") {
+    const session = requireSession(request);
+    const body = await readJson(request);
+    if (!body || typeof body.image !== "string") {
+      throw new AuthError("Choose a profile picture.", 400);
+    }
+    saveProfilePhoto(database, session.user.id, parseImage(body.image));
+    sendJson(response, 200, { avatar_url: `/api/users/${session.user.id}/avatar` });
+    return;
+  }
+
+  const avatarMatch = /^\/api\/users\/(\d+)\/avatar$/u.exec(pathname);
+  if (avatarMatch && request.method === "GET") {
+    const session = requireSession(request);
+    const userId = Number(avatarMatch[1]);
+    if (session.user.role !== "admin" && session.user.id !== userId) {
+      throw new AuthError("Image not found.", 404);
+    }
+    const photo = getProfilePhoto(database, userId);
+    if (!photo?.avatar_data) throw new AuthError("Image not found.", 404);
+    response.writeHead(200, {
+      "Content-Type": photo.avatar_mime,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(photo.avatar_data);
+    return;
+  }
+
+  if (pathname === "/api/admin/users" && request.method === "GET") {
+    requireAdmin(request);
+    sendJson(response, 200, { users: listUsers(database) });
+    return;
+  }
+
+  const promoteMatch = /^\/api\/admin\/users\/(\d+)\/promote$/u.exec(pathname);
+  if (promoteMatch && request.method === "POST") {
+    requireAdmin(request);
+    const user = promoteUser(database, Number(promoteMatch[1]));
+    if (!user) throw new AuthError("User not found or already an admin.", 404);
+    sendJson(response, 200, { ok: true });
     return;
   }
 
