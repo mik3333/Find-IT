@@ -74,11 +74,6 @@ The layout adapts to mobile screens.
 
 ### Admin dashboard screenshot
 
-The screenshot below shows the admin taskbar and the dedicated member-management
-view, including the user-to-admin promotion control.
-
-![FIND IT admin dashboard with Manage members selected](./assets/dashboard-manage-members.png)
-
 Sign-in sessions are kept in server memory and end when the server restarts.
 This setup is for local use, not production hosting. A public service needs
 HTTPS, persistent sessions, and production access checks for admin actions.
