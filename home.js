@@ -4,6 +4,21 @@ const roleBadge = document.getElementById("role-badge");
 const logoutButton = document.getElementById("logout-button");
 const profileDialog = document.getElementById("profile-dialog");
 const postDialog = document.getElementById("post-dialog");
+const postDetailDialog = document.getElementById("post-detail-dialog");
+const postDetailMainImage = document.getElementById("post-detail-main-image");
+const postDetailPhotoCount = document.getElementById("post-detail-photo-count");
+const postDetailThumbnails = document.getElementById("post-detail-thumbnails");
+const postDetailType = document.getElementById("post-detail-type");
+const postDetailTitle = document.getElementById("post-detail-title");
+const postDetailMeta = document.getElementById("post-detail-meta");
+const postDetailDescription = document.getElementById("post-detail-description");
+const postDetailUpvote = document.getElementById("post-detail-upvote");
+const postCommentList = document.getElementById("post-comment-list");
+const postCommentForm = document.getElementById("post-comment-form");
+const postCommentInput = document.getElementById("post-comment-input");
+const postCommentSubmit = document.getElementById("post-comment-submit");
+const postCommentMessage = document.getElementById("post-comment-message");
+const postDetailNotice = document.getElementById("post-detail-notice");
 const profileToggle = document.getElementById("edit-profile");
 const openPostButton = document.getElementById("open-post");
 const sidebarPostButton = document.getElementById("sidebar-new-post");
@@ -49,6 +64,7 @@ let currentUser;
 let isAdmin = false;
 let posts = [];
 let currentFilter = "all";
+let currentDetailPostId = null;
 
 function makeElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -88,6 +104,24 @@ async function selectedImage(input, required) {
   return fileAsDataUrl(file);
 }
 
+async function selectedImages(input, required) {
+  const files = Array.from(input.files);
+  if (files.length === 0) {
+    if (required) throw new Error("Attach at least one photo.");
+    return null;
+  }
+  if (files.length > 5) throw new Error("A post can have up to five photos.");
+  for (const file of files) {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      throw new Error("Choose PNG, JPEG, or WebP photos.");
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      throw new Error("Each photo must be smaller than 3 MB.");
+    }
+  }
+  return Promise.all(files.map(fileAsDataUrl));
+}
+
 async function apiRequest(url, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -110,13 +144,91 @@ async function apiRequest(url, options = {}) {
   return result;
 }
 
+function renderPostDetails(details) {
+  const { post, images, comments } = details;
+  currentDetailPostId = post.id;
+  postDetailTitle.textContent = post.title;
+  postDetailType.textContent = `${post.type} item`;
+  const reviewLabel = post.review_status === "approved"
+    ? "Published"
+    : post.review_status === "hidden"
+      ? "Hidden"
+      : "Pending review";
+  postDetailMeta.textContent = `${reviewLabel} · ${post.location} · ${formatDate(post.created_at)} · ${post.item_status}`;
+  postDetailDescription.textContent = post.description;
+  postDetailMainImage.src = images[0];
+  postDetailMainImage.alt = `Photo 1 of ${post.title}`;
+  postDetailPhotoCount.textContent = `Photo 1 of ${images.length}`;
+  postDetailThumbnails.replaceChildren(...images.map((imageUrl, index) => {
+    const thumbnail = document.createElement("button");
+    thumbnail.type = "button";
+    thumbnail.className = "post-detail-thumbnail";
+    thumbnail.setAttribute("aria-label", `View photo ${index + 1} of ${post.title}`);
+    const image = document.createElement("img");
+    image.src = imageUrl;
+    image.alt = "";
+    image.loading = "lazy";
+    thumbnail.append(image);
+    thumbnail.addEventListener("click", () => {
+      postDetailMainImage.src = imageUrl;
+      postDetailMainImage.alt = `Photo ${index + 1} of ${post.title}`;
+      postDetailPhotoCount.textContent = `Photo ${index + 1} of ${images.length}`;
+      for (const button of postDetailThumbnails.children) {
+        button.classList.toggle("active", button === thumbnail);
+      }
+    });
+    if (index === 0) thumbnail.classList.add("active");
+    return thumbnail;
+  }));
+  const canInteract = post.review_status === "approved";
+  postDetailUpvote.disabled = !canInteract;
+  postDetailUpvote.setAttribute("aria-pressed", String(post.viewer_upvoted));
+  postDetailUpvote.textContent = `${post.viewer_upvoted ? "Upvoted" : "Upvote"} · ${post.upvote_count}`;
+  postCommentForm.hidden = !canInteract;
+  postDetailNotice.hidden = canInteract;
+  postCommentMessage.textContent = "";
+  postCommentList.replaceChildren();
+  if (comments.length === 0) {
+    postCommentList.append(makeElement("p", "post-comment-empty", "No comments yet."));
+  } else {
+    for (const comment of comments) {
+      const entry = makeElement("article", "post-comment");
+      const header = makeElement("div", "post-comment-header");
+      header.append(
+        makeElement("strong", "", comment.author_label),
+        makeElement("time", "", formatDate(comment.created_at)),
+      );
+      entry.append(header, makeElement("p", "", comment.body));
+      postCommentList.append(entry);
+    }
+  }
+}
+
+async function openPostDetails(postId) {
+  const details = await apiRequest(`/api/posts/${postId}`);
+  if (
+    !details.post ||
+    !Array.isArray(details.images) ||
+    details.images.length < 1 ||
+    details.images.length > 5 ||
+    !Array.isArray(details.comments)
+  ) {
+    throw new Error("The server returned invalid post details.");
+  }
+  renderPostDetails(details);
+  if (!postDetailDialog.open) postDetailDialog.showModal();
+}
+
 function createPostCard(post, controls = false) {
   const card = makeElement("article", "report-card");
+  const openButton = makeElement("button", "post-card-open");
+  openButton.type = "button";
+  openButton.setAttribute("aria-label", `Open ${post.title} post details`);
   const image = makeElement("img", "post-thumbnail");
   image.src = post.image_url;
   image.alt = `Photo of ${post.title}`;
   image.loading = "lazy";
-  card.append(image);
+  openButton.append(image);
 
   const top = makeElement("div", "report-card-top");
   top.append(
@@ -131,11 +243,19 @@ function createPostCard(post, controls = false) {
     `post-state ${post.review_status}`,
     `${post.review_status === "approved" ? "Published" : post.review_status === "hidden" ? "Hidden" : "Pending review"} · ${post.item_status}`,
   );
-  card.append(top, title, location, description);
+  openButton.append(top, title, location, description);
   if (controls && isAdmin && post.author_email) {
-    card.append(makeElement("p", "post-author", `Posted by ${post.author_email}`));
+    openButton.append(makeElement("p", "post-author", `Posted by ${post.author_email}`));
   }
-  card.append(state);
+  openButton.append(state);
+  const upvoteLabel = `${post.upvote_count} upvote${post.upvote_count === 1 ? "" : "s"}`;
+  const commentLabel = `${post.comment_count} comment${post.comment_count === 1 ? "" : "s"}`;
+  openButton.append(makeElement(
+    "p",
+    "post-card-engagement",
+    `${post.image_count} ${post.image_count === 1 ? "photo" : "photos"} · ${upvoteLabel} · ${commentLabel}`,
+  ));
+  card.append(openButton);
 
   if (controls && isAdmin) {
     const settings = makeElement("div", "post-card-settings");
@@ -207,6 +327,11 @@ function createPostCard(post, controls = false) {
     settings.append(review, itemStatus, save, edit, remove);
     card.append(settings);
   }
+  openButton.addEventListener("click", () => {
+    openPostDetails(post.id).catch((error) => {
+      boardMessage.textContent = `Could not open post: ${error.message}`;
+    });
+  });
   return card;
 }
 
@@ -271,7 +396,7 @@ function beginEdit(post) {
   itemSubmit.textContent = "Save changes";
   itemCancel.hidden = false;
   postFormTitle.textContent = "Edit post";
-  itemFormMessage.textContent = `Editing: ${post.title}. Leave the image empty to keep the current photo.`;
+  itemFormMessage.textContent = `Editing: ${post.title}. Leave photos empty to keep the current gallery.`;
   postDialog.showModal();
   itemTitleInput.focus();
 }
@@ -386,13 +511,13 @@ itemForm.addEventListener("submit", async (event) => {
   const isEditing = Boolean(itemIdInput.value);
   itemSubmit.disabled = true;
   try {
-    const image = await selectedImage(itemImageInput, !isEditing);
+    const images = await selectedImages(itemImageInput, !isEditing);
     const payload = {
       type: itemTypeInput.value,
       title: itemTitleInput.value.trim(),
       location: itemLocationInput.value.trim(),
       description: itemDescriptionInput.value.trim(),
-      ...(image ? { image } : {}),
+      ...(images ? { images } : {}),
       ...(!isEditing && isAdmin
         ? { reviewStatus: reviewStatusInput.value, itemStatus: itemStatusInput.value }
         : {}),
@@ -444,6 +569,41 @@ profileForm.addEventListener("submit", async (event) => {
     profileDialog.close();
   } catch (error) {
     profileMessage.textContent = error.message;
+  }
+});
+
+postDetailUpvote.addEventListener("click", async () => {
+  if (currentDetailPostId === null) return;
+  postDetailUpvote.disabled = true;
+  postCommentMessage.textContent = "";
+  try {
+    await apiRequest(`/api/posts/${currentDetailPostId}/upvote`, { method: "POST" });
+    await loadPosts();
+    await openPostDetails(currentDetailPostId);
+  } catch (error) {
+    postCommentMessage.textContent = error.message;
+  } finally {
+    postDetailUpvote.disabled = false;
+  }
+});
+
+postCommentForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (currentDetailPostId === null || !postCommentForm.reportValidity()) return;
+  postCommentSubmit.disabled = true;
+  postCommentMessage.textContent = "";
+  try {
+    await apiRequest(`/api/posts/${currentDetailPostId}/comments`, {
+      method: "POST",
+      body: JSON.stringify({ text: postCommentInput.value }),
+    });
+    postCommentForm.reset();
+    await loadPosts();
+    await openPostDetails(currentDetailPostId);
+  } catch (error) {
+    postCommentMessage.textContent = error.message;
+  } finally {
+    postCommentSubmit.disabled = false;
   }
 });
 
