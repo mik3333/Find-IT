@@ -156,7 +156,7 @@ function createPostCard(post, controls = false) {
     `${post.review_status === "approved" ? "Published" : post.review_status === "hidden" ? "Hidden" : "Pending review"} · ${post.item_status}`,
   );
   card.append(top, title, location, description);
-  if (isAdmin && post.author_email) {
+  if (controls && isAdmin && post.author_email) {
     card.append(makeElement("p", "post-author", `Posted by ${post.author_email}`));
   }
   card.append(state);
@@ -179,10 +179,20 @@ function createPostCard(post, controls = false) {
       option.selected = post.item_status === value;
       itemStatus.append(option);
     }
-    const save = makeElement("button", "edit-button", "Save status");
+    const save = makeElement(
+      "button",
+      "edit-button",
+      post.review_status === "pending" && review.value !== "hidden" ? "Accept Post" : "Save status",
+    );
     save.type = "button";
+    review.addEventListener("change", () => {
+      save.textContent = post.review_status === "pending" && review.value !== "hidden"
+        ? "Accept Post"
+        : "Save status";
+    });
     save.addEventListener("click", async () => {
       save.disabled = true;
+      const acceptingPost = post.review_status === "pending" && review.value !== "hidden";
       try {
         await apiRequest(`/api/posts/${post.id}`, {
           method: "PATCH",
@@ -191,12 +201,12 @@ function createPostCard(post, controls = false) {
             title: post.title,
             location: post.location,
             description: post.description,
-            reviewStatus: review.value,
+            reviewStatus: acceptingPost ? "approved" : review.value,
             itemStatus: itemStatus.value,
           }),
         });
         await loadPosts();
-        boardMessage.textContent = "Post status updated.";
+        boardMessage.textContent = acceptingPost ? "Post accepted and published." : "Post status updated.";
       } catch (error) {
         boardMessage.textContent = error.message;
       } finally {
@@ -231,7 +241,7 @@ function renderPosts() {
     (currentFilter === "all" || post.type === currentFilter) &&
     `${post.type} ${post.title} ${post.location} ${post.description}`.toLowerCase().includes(query),
   );
-  reportGrid.replaceChildren(...publicPosts.map((post) => createPostCard(post, isAdmin)));
+  reportGrid.replaceChildren(...publicPosts.map((post) => createPostCard(post)));
   resultsCount.textContent = `${publicPosts.length} ${publicPosts.length === 1 ? "post" : "posts"}`;
   emptyState.hidden = publicPosts.length !== 0;
 
