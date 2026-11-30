@@ -243,9 +243,9 @@ function createPostCard(post, controls = false) {
     `post-state ${post.review_status}`,
     `${post.review_status === "approved" ? "Published" : post.review_status === "hidden" ? "Hidden" : "Pending review"} · ${post.item_status}`,
   );
-  openButton.append(top, title, location, description);
+  card.append(top, title, location, description);
   if (controls && isAdmin && post.author_email) {
-    openButton.append(makeElement("p", "post-author", `Posted by ${post.author_email}`));
+    card.append(makeElement("p", "post-author", `Posted by ${post.author_email}`));
   }
   openButton.append(state);
   const upvoteLabel = `${post.upvote_count} upvote${post.upvote_count === 1 ? "" : "s"}`;
