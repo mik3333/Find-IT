@@ -103,6 +103,11 @@
               </div>
             </section>
             <p class="board-message" id="board-message" role="status" aria-live="polite"></p>
+        <section class="admin-tools" id="admin-tools" aria-labelledby="admin-tools-title" hidden>
+          <div>
+            <p class="eyebrow"><span></span> ADMIN CONTROLS</p>
+            <h2 id="admin-tools-title">Manage community items</h2>
+            <p class="home-description">Add, edit, or remove reports and share an optional item photo.</p>
           </div>
 
           <aside class="dashboard-sidebar" aria-label="Community activity">
@@ -188,6 +193,26 @@
                 <option value="resolved">Resolved</option>
               </select>
             </label>
+            <label class="image-upload-label">
+              Item photo (optional)
+              <input id="item-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+              <span>JPG, PNG, or WebP; up to 5 MB. Leave blank to keep the current photo.</span>
+            </label>
+            <div class="item-form-actions">
+              <button class="admin-button" id="item-submit" type="submit">Add item</button>
+              <button class="cancel-button" id="item-cancel" type="button" hidden>Cancel edit</button>
+            </div>
+            <p class="form-message item-form-message" id="item-form-message" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <section class="reports-section" aria-labelledby="reports-title">
+          <div class="reports-heading">
+            <div>
+              <p class="eyebrow"><span></span> COMMUNITY ACTIVITY</p>
+              <h2 id="reports-title">Recently reported</h2>
+            </div>
+            <p class="results-count" id="results-count" role="status" aria-live="polite"></p>
           </div>
           <div class="item-form-actions">
             <button class="admin-button" id="item-submit" type="submit">Publish post</button>
@@ -216,6 +241,16 @@
         </form>
       </dialog>
       <footer class="dashboard-footer">FIND IT <span>·</span> A community that brings lost things home.</footer>
+          <div class="report-grid" id="report-grid"></div>
+          <p class="empty-state" id="empty-state" hidden>No reports match that search.</p>
+          <p class="demo-feed-note" id="board-message" role="status" aria-live="polite">Community reports are shared with all signed-in users.</p>
+        </section>
+      </main>
+
+      <footer class="page-footer">
+        <span>FIND IT <span class="footer-dot">·</span> COMMUNITY LOST &amp; FOUND</span>
+        <span>Community board <span class="footer-dot">·</span> Demo content</span>
+      </footer>
     </div>
   </body>
 </html>
