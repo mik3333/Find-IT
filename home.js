@@ -496,6 +496,9 @@ itemForm.addEventListener("submit", async (event) => {
       location: itemLocationInput.value.trim(),
       description: itemDescriptionInput.value.trim(),
       ...(image ? { image } : {}),
+      ...(!isEditing && isAdmin
+        ? { reviewStatus: reviewStatusInput.value, itemStatus: itemStatusInput.value }
+        : {}),
     };
     if (isEditing) {
       await apiRequest(`/api/posts/${itemIdInput.value}`, {
@@ -514,7 +517,13 @@ itemForm.addEventListener("submit", async (event) => {
     await loadPosts();
     boardMessage.textContent = isEditing
       ? "Post updated."
-      : isAdmin ? "Post published." : "Post submitted for admin review.";
+      : isAdmin
+        ? payload.reviewStatus === "pending"
+          ? "Post submitted for review."
+          : payload.reviewStatus === "hidden"
+            ? "Post created as hidden."
+            : "Post published."
+        : "Post submitted for admin review.";
   } catch (error) {
     itemFormMessage.textContent = error.message;
   } finally {

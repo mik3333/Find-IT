@@ -1,10 +1,19 @@
 import { decryptEmail } from "./passwords.js";
 
-export function createPost(database, authorId, { type, title, location, description, image, isAdmin }) {
+export function createPost(database, authorId, {
+  type,
+  title,
+  location,
+  description,
+  image,
+  isAdmin,
+  reviewStatus = isAdmin ? "approved" : "pending",
+  itemStatus = "open",
+}) {
   const result = database.prepare(`
     INSERT INTO posts (
-      author_id, type, title, location, description, image_mime, image_data, review_status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      author_id, type, title, location, description, image_mime, image_data, review_status, item_status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING id
   `).get(
     authorId,
@@ -14,7 +23,8 @@ export function createPost(database, authorId, { type, title, location, descript
     description,
     image.mime,
     image.data,
-    isAdmin ? "approved" : "pending",
+    reviewStatus,
+    itemStatus,
   );
   return result.id;
 }

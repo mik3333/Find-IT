@@ -76,3 +76,27 @@ test("community posts persist review state, item status, and images", async (con
   assert.equal(deletePost(database, postId).id, postId);
   assert.equal(getPostImage(database, postId), undefined);
 });
+
+test("admin post creation honors selected review and item statuses", async (context) => {
+  const database = openDatabase(":memory:");
+  context.after(() => database.close());
+  const admin = await registerUser(database, "admin@example.com", "Goodpass1!");
+  promoteUser(database, admin.id);
+  const image = { mime: "image/png", data: Buffer.from("test image") };
+
+  const postId = createPost(database, admin.id, {
+    type: "found",
+    title: "Blue notebook",
+    location: "Cafe",
+    description: "On the table",
+    image,
+    isAdmin: true,
+    reviewStatus: "hidden",
+    itemStatus: "resolved",
+  });
+
+  const [post] = listPosts(database, { id: admin.id, role: "admin" });
+  assert.equal(post.id, postId);
+  assert.equal(post.review_status, "hidden");
+  assert.equal(post.item_status, "resolved");
+});

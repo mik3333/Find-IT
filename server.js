@@ -420,11 +420,22 @@ async function handleRequest(request, response) {
       throw new AuthError("Keep the description under 1,000 characters.", 400);
     }
     if (!body.image) throw new AuthError("Attach an image of the item.", 400);
+    const isAdmin = session.user.role === "admin";
+    const reviewStatus = isAdmin ? body.reviewStatus ?? "approved" : "pending";
+    const itemStatus = isAdmin ? body.itemStatus ?? "open" : "open";
+    if (
+      !["pending", "approved", "hidden"].includes(reviewStatus) ||
+      !["open", "resolved"].includes(itemStatus)
+    ) {
+      throw new AuthError("Choose valid review and item statuses.", 400);
+    }
     const id = createPost(database, session.user.id, {
       ...fields,
       description: fields.description,
       image: parseImage(body.image),
-      isAdmin: session.user.role === "admin",
+      isAdmin,
+      reviewStatus,
+      itemStatus,
     });
     sendJson(response, 201, { id });
     return;
