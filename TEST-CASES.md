@@ -17,7 +17,7 @@ Run from the project directory:
 npm test
 ```
 
-**Latest recorded result:** 4 test functions passed, 0 failed. The tests use
+**Latest recorded result:** 5 test functions passed, 0 failed. The tests use
 Node's built-in test runner and in-memory SQLite databases. They are unit and
 service-level tests; they do not represent full browser, HTTP authorization,
 or user-acceptance testing.
@@ -25,7 +25,7 @@ or user-acceptance testing.
 | Test file | Covered behavior |
 |---|---|
 | `tests/auth.test.js` | Password policy; valid and invalid password checks; account registration; normalized email; duplicate and invalid email rejection; successful authentication and wrong-password rejection. |
-| `tests/community.test.js` | New-user posts pending review; admin-created posts published; SQLite post and image persistence; pending-post visibility; approval and item status changes; post edits and deletion; profile-picture persistence; promotion of a regular user to admin. |
+| `tests/community.test.js` | New-user posts pending review; admin-created post moderation and item statuses; SQLite post and image persistence; pending-post visibility; approval and item status changes; post edits and deletion; profile-picture persistence; promotion of a regular user to admin. |
 
 ## Proposal test-case cross-reference
 
