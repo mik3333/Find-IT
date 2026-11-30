@@ -35,6 +35,7 @@ function initializeDatabase(database) {
   // The local demo stores encrypted values for user email and password data.
   // This keeps the database contents harder to read while still allowing simple
   // local validation and account lookups.
+  database.exec("PRAGMA foreign_keys = ON");
   database.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY,
@@ -64,6 +65,32 @@ function initializeDatabase(database) {
         CHECK (review_status IN ('pending', 'approved', 'hidden')),
       item_status TEXT NOT NULL DEFAULT 'open'
         CHECK (item_status IN ('open', 'resolved')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS post_images (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL CHECK (position BETWEEN 1 AND 4),
+      image_mime TEXT NOT NULL CHECK (image_mime IN ('image/png', 'image/jpeg', 'image/webp')),
+      image_data BLOB NOT NULL,
+      PRIMARY KEY (post_id, position)
+    )
+  `);
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS post_upvotes (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (post_id, user_id)
+    )
+  `);
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS post_comments (
+      id INTEGER PRIMARY KEY,
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      body TEXT NOT NULL CHECK (length(trim(body)) BETWEEN 1 AND 1000),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `);

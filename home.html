@@ -103,11 +103,6 @@
               </div>
             </section>
             <p class="board-message" id="board-message" role="status" aria-live="polite"></p>
-        <section class="admin-tools" id="admin-tools" aria-labelledby="admin-tools-title" hidden>
-          <div>
-            <p class="eyebrow"><span></span> ADMIN CONTROLS</p>
-            <h2 id="admin-tools-title">Manage community items</h2>
-            <p class="home-description">Add, edit, or remove reports and share an optional item photo.</p>
           </div>
 
           <aside class="dashboard-sidebar" aria-label="Community activity">
@@ -150,7 +145,7 @@
         <div class="dialog-heading">
           <p class="dashboard-kicker">COMMUNITY POST</p>
           <h2 id="post-form-title">Create a post</h2>
-          <p class="home-description">Add the details and a photo so neighbors can recognize the item.</p>
+          <p class="home-description">Add the details and up to five photos so neighbors can recognize the item.</p>
         </div>
         <form class="item-form" id="item-form">
           <input id="item-id" name="itemId" type="hidden" />
@@ -174,8 +169,8 @@
             <textarea id="item-description" name="description" maxlength="1000" rows="3" placeholder="Add helpful details about the item." required></textarea>
           </label>
           <label>
-            Item photo <span class="field-hint">PNG, JPEG, or WebP · up to 3 MB</span>
-            <input id="item-image" name="image" type="file" accept="image/png,image/jpeg,image/webp" />
+            Item photos <span class="field-hint" id="item-image-hint">PNG, JPEG, or WebP · up to 5 photos, 3 MB each</span>
+            <input id="item-image" name="images" type="file" accept="image/png,image/jpeg,image/webp" multiple />
           </label>
           <div class="admin-post-settings" id="admin-post-settings" hidden>
             <label>
@@ -193,26 +188,6 @@
                 <option value="resolved">Resolved</option>
               </select>
             </label>
-            <label class="image-upload-label">
-              Item photo (optional)
-              <input id="item-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" />
-              <span>JPG, PNG, or WebP; up to 5 MB. Leave blank to keep the current photo.</span>
-            </label>
-            <div class="item-form-actions">
-              <button class="admin-button" id="item-submit" type="submit">Add item</button>
-              <button class="cancel-button" id="item-cancel" type="button" hidden>Cancel edit</button>
-            </div>
-            <p class="form-message item-form-message" id="item-form-message" role="status" aria-live="polite"></p>
-          </form>
-        </section>
-
-        <section class="reports-section" aria-labelledby="reports-title">
-          <div class="reports-heading">
-            <div>
-              <p class="eyebrow"><span></span> COMMUNITY ACTIVITY</p>
-              <h2 id="reports-title">Recently reported</h2>
-            </div>
-            <p class="results-count" id="results-count" role="status" aria-live="polite"></p>
           </div>
           <div class="item-form-actions">
             <button class="admin-button" id="item-submit" type="submit">Publish post</button>
@@ -220,6 +195,37 @@
           </div>
           <p class="form-message item-form-message" id="item-form-message" role="status" aria-live="polite"></p>
         </form>
+      </dialog>
+
+      <dialog class="dashboard-dialog post-detail-dialog" id="post-detail-dialog" aria-labelledby="post-detail-title">
+        <form method="dialog" class="dialog-close-row">
+          <button class="dialog-close" aria-label="Close post details">×</button>
+        </form>
+        <div class="post-detail-layout">
+          <section class="post-detail-gallery" aria-label="Post photos">
+            <img class="post-detail-main-image" id="post-detail-main-image" alt="" />
+            <p class="post-detail-photo-count" id="post-detail-photo-count"></p>
+            <div class="post-detail-thumbnails" id="post-detail-thumbnails" aria-label="Choose a photo"></div>
+          </section>
+          <section class="post-detail-copy">
+            <p class="dashboard-kicker" id="post-detail-type"></p>
+            <h2 id="post-detail-title"></h2>
+            <p class="post-detail-meta" id="post-detail-meta"></p>
+            <p class="post-detail-description" id="post-detail-description"></p>
+            <button class="post-upvote-button" id="post-detail-upvote" type="button" aria-pressed="false"></button>
+            <section class="post-comments" aria-labelledby="post-comments-title">
+              <h3 id="post-comments-title">Comments</h3>
+              <div class="post-comment-list" id="post-comment-list" aria-live="polite"></div>
+              <form class="post-comment-form" id="post-comment-form">
+                <label for="post-comment-input">Add a comment</label>
+                <textarea id="post-comment-input" maxlength="1000" rows="3" placeholder="Share a helpful response..." required></textarea>
+                <button class="admin-button" id="post-comment-submit" type="submit">Comment</button>
+                <p class="form-message post-detail-message" id="post-comment-message" role="status" aria-live="polite"></p>
+              </form>
+              <p class="post-detail-notice" id="post-detail-notice" hidden>Upvotes and comments are available on published posts.</p>
+            </section>
+          </section>
+        </div>
       </dialog>
 
       <dialog class="dashboard-dialog profile-dialog" id="profile-dialog">
@@ -241,16 +247,6 @@
         </form>
       </dialog>
       <footer class="dashboard-footer">FIND IT <span>·</span> A community that brings lost things home.</footer>
-          <div class="report-grid" id="report-grid"></div>
-          <p class="empty-state" id="empty-state" hidden>No reports match that search.</p>
-          <p class="demo-feed-note" id="board-message" role="status" aria-live="polite">Community reports are shared with all signed-in users.</p>
-        </section>
-      </main>
-
-      <footer class="page-footer">
-        <span>FIND IT <span class="footer-dot">·</span> COMMUNITY LOST &amp; FOUND</span>
-        <span>Community board <span class="footer-dot">·</span> Demo content</span>
-      </footer>
     </div>
   </body>
 </html>

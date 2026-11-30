@@ -17,7 +17,7 @@ Run from the project directory:
 npm test
 ```
 
-**Latest recorded result:** 5 test functions passed, 0 failed. The tests use
+**Latest recorded result:** 9 tests passed, 0 failed. The tests use
 Node's built-in test runner and in-memory SQLite databases. They are unit and
 service-level tests; they do not represent full browser, HTTP authorization,
 or user-acceptance testing.
@@ -25,7 +25,7 @@ or user-acceptance testing.
 | Test file | Covered behavior |
 |---|---|
 | `tests/auth.test.js` | Password policy; valid and invalid password checks; account registration; normalized email; duplicate and invalid email rejection; successful authentication and wrong-password rejection. |
-| `tests/community.test.js` | New-user posts pending review; admin-created post moderation and item statuses; SQLite post and image persistence; pending-post visibility; approval and item status changes; post edits and deletion; profile-picture persistence; promotion of a regular user to admin. |
+| `tests/community.test.js` | New-user posts pending review; admin-created post moderation and item statuses; SQLite post and image persistence; galleries up to five photos; pending-post visibility; approval and item status changes; upvote toggling; comments; post edits and deletion; profile-picture persistence; promotion of a regular user to admin. |
 
 ## Proposal test-case cross-reference
 
@@ -67,6 +67,9 @@ Status definitions:
 | TC-22 | Admin promotes a regular user | The account role changes from user to admin; no super-admin role is created. | Role change is tested in `tests/community.test.js`; admin-only HTTP permission enforcement still needs a direct-request test. |
 | TC-23 | Admin deletes a post | The post and its attached image are no longer available. | Pass at service level in `tests/community.test.js`. |
 | TC-24 | Admin uses the Manage members dashboard tab | The admin can open the member list and see the promotion action. | Dashboard layout has been manually/browser-smoke checked; the smoke check used fixture API responses, not a live authenticated production session. |
+| TC-25 | User attaches up to five photos to a post | The post saves all selected photos; only the first photo is shown on the board, and all photos are available in post details. | Pass at service level for the five-photo limit, persistence, and replacement. Browser gallery behavior still needs verification. |
+| TC-26 | User upvotes a published post | The user's upvote is counted once and can be removed by clicking again. | Pass at service level in `tests/community.test.js`; browser interaction still needs verification. |
+| TC-27 | User comments on a published post | The comment is saved and appears in the post details; comments on pending posts are rejected. | Pass at service level in `tests/community.test.js`; browser interaction still needs verification. |
 
 ## Outstanding verification and proposal alignment
 
@@ -75,7 +78,8 @@ Before calling the proposal's complete matrix passed:
 1. Add HTTP integration tests for session handling, admin-only post moderation,
    admin-only user promotion, image validation/size limits, and required fields.
 2. Add browser tests for keyword search, lost/found filters, role-specific
-   navigation, post/profile dialogs, and profile-image upload.
+   navigation, post/profile dialogs, post photo galleries, upvotes, comments,
+   and profile-image upload.
 3. Perform the two-account/two-browser approval and post-visibility check.
 4. Decide whether to implement the proposal's status filter, claim workflow,
    Returned/Pending Claim states, and admin totals report. These are currently

@@ -20,19 +20,22 @@ import {
   promoteUser,
 } from "./src/database.js";
 import {
+  addPostComment,
   createPost,
   deletePost,
+  getPostDetails,
   getPostImage,
   getProfilePhoto,
   listPosts,
   saveProfilePhoto,
+  togglePostUpvote,
   updatePost,
 } from "./src/community.js";
 import { decryptEmail, hashPassword } from "./src/passwords.js";
 
 const port = Number(process.env.PORT || 3000);
 const maxImageBytes = 3 * 1024 * 1024;
-const maxJsonBytes = 4_300_000;
+const maxJsonBytes = 22_000_000;
 const projectRoot = resolve(fileURLToPath(new URL(".", import.meta.url)));
 // Accounts stay in SQLite; short-lived sign-in sessions live in server memory.
 const database = openDatabase();
@@ -222,6 +225,22 @@ function parseImage(dataUrl) {
   return { mime: match[1], data };
 }
 
+function parsePostImages(body, required = true) {
+  if (body.images === undefined && body.image === undefined) {
+    if (required) throw new AuthError("Attach at least one photo.", 400);
+    return null;
+  }
+  const dataUrls = Array.isArray(body.images)
+    ? body.images
+    : body.images === undefined && body.image
+      ? [body.image]
+      : null;
+  if (!dataUrls || dataUrls.length < 1 || dataUrls.length > 5) {
+    throw new AuthError("Choose between one and five photos.", 400);
+  }
+  return dataUrls.map(parseImage);
+}
+
 function validatePostFields(body) {
   if (
     !body ||
@@ -315,7 +334,7 @@ async function handleRequest(request, response) {
     if (typeof body.description !== "string" || body.description.length > 1000) {
       throw new AuthError("Keep the description under 1,000 characters.", 400);
     }
-    if (!body.image) throw new AuthError("Attach an image of the item.", 400);
+    const images = parsePostImages(body);
     const isAdmin = session.user.role === "admin";
     const reviewStatus = isAdmin ? body.reviewStatus ?? "approved" : "pending";
     const itemStatus = isAdmin ? body.itemStatus ?? "open" : "open";
@@ -328,7 +347,7 @@ async function handleRequest(request, response) {
     const id = createPost(database, session.user.id, {
       ...fields,
       description: fields.description,
-      image: parseImage(body.image),
+      images,
       isAdmin,
       reviewStatus,
       itemStatus,
@@ -337,10 +356,22 @@ async function handleRequest(request, response) {
     return;
   }
 
-  const postImageMatch = /^\/api\/posts\/(\d+)\/image$/u.exec(pathname);
-  if (postImageMatch && request.method === "GET") {
+  const postDetailsMatch = /^\/api\/posts\/(\d+)$/u.exec(pathname);
+  if (postDetailsMatch && request.method === "GET") {
     const session = requireSession(request);
-    const post = getPostImage(database, Number(postImageMatch[1]));
+    const details = getPostDetails(database, Number(postDetailsMatch[1]), session.user);
+    if (!details) throw new AuthError("Post not found.", 404);
+    sendJson(response, 200, details);
+    return;
+  }
+
+  const postImageMatch = /^\/api\/posts\/(\d+)\/image$/u.exec(pathname);
+  const postGalleryImageMatch = /^\/api\/posts\/(\d+)\/images\/(\d+)$/u.exec(pathname);
+  if ((postImageMatch || postGalleryImageMatch) && request.method === "GET") {
+    const session = requireSession(request);
+    const postId = Number(postImageMatch ? postImageMatch[1] : postGalleryImageMatch[1]);
+    const imageIndex = postImageMatch ? 0 : Number(postGalleryImageMatch[2]);
+    const post = imageIndex <= 4 ? getPostImage(database, postId, imageIndex) : undefined;
     if (
       !post ||
       (session.user.role !== "admin" &&
@@ -358,6 +389,30 @@ async function handleRequest(request, response) {
     return;
   }
 
+  const postInteractionMatch = /^\/api\/posts\/(\d+)\/(upvote|comments)$/u.exec(pathname);
+  if (postInteractionMatch && request.method === "POST") {
+    const session = requireSession(request);
+    const postId = Number(postInteractionMatch[1]);
+    if (postInteractionMatch[2] === "upvote") {
+      const result = togglePostUpvote(database, postId, session.user.id);
+      if (!result) throw new AuthError("Only published posts can be upvoted.", 403);
+      sendJson(response, 200, result);
+      return;
+    }
+
+    const body = await readJson(request);
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!text || text.length > 1000) {
+      throw new AuthError("Enter a comment of up to 1,000 characters.", 400);
+    }
+    const comment = addPostComment(database, postId, session.user.id, text);
+    if (!comment) throw new AuthError("Only published posts can be commented on.", 403);
+    sendJson(response, 201, {
+      comment: { ...comment, author_label: "You" },
+    });
+    return;
+  }
+
   const postMatch = /^\/api\/posts\/(\d+)$/u.exec(pathname);
   if (postMatch && request.method === "PATCH") {
     requireAdmin(request);
@@ -371,13 +426,13 @@ async function handleRequest(request, response) {
     ) {
       throw new AuthError("Choose valid review and item statuses.", 400);
     }
-    const image = body.image ? parseImage(body.image) : null;
+    const images = parsePostImages(body, false);
     if (!updatePost(database, Number(postMatch[1]), {
       ...fields,
       description: fields.description.trim(),
       reviewStatus: body.reviewStatus,
       itemStatus: body.itemStatus,
-      image,
+      images,
     })) {
       throw new AuthError("Post not found.", 404);
     }
